@@ -46,6 +46,7 @@ type BottomNavProps = {
 type ServerGameState = {
   gameId: string;
   fen: string;
+  pgn: string;
   turn: "w" | "b";
   myColor: "w" | "b";
   white: string;
@@ -56,6 +57,7 @@ type ServerGameState = {
 };
 
 type WaitingRoomPayload = {
+  gameId: string;
   code: string;
   message: string;
   visibility?: "public" | "private";
@@ -63,11 +65,10 @@ type WaitingRoomPayload = {
 
 const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const constantsAny = Constants as any;
-const EXPO_HOST =
-  Constants.expoConfig?.hostUri?.split(":")[0] ||
-  constantsAny?.manifest2?.extra?.expoGo?.debuggerHost?.split(":")[0] ||
-  "127.0.0.1";
-const SERVER_URL = `http://${EXPO_HOST}:4000`;
+
+const isDevice = Constants.isDevice;
+
+const SERVER_URL = "http://192.168.100.228:4000";
 
 function pieceUnicode(piece: string | null): string {
   if (!piece) return "";
@@ -192,6 +193,9 @@ export default function App() {
       setFen(payload.fen);
       setLastMove(payload.move);
       setMoveHistory((prev) => [...prev, payload.move.san]);
+      setSelectedSquare(null);
+      setPossibleMoves([]);
+      setErrorMessage("");
     });
 
     socket.on("your-turn", () => {
@@ -247,6 +251,9 @@ export default function App() {
     setGameOverMessage("");
     setMoveHistory([]);
     setLastMove(null);
+    setSelectedSquare(null);
+    setPossibleMoves([]);
+    setErrorMessage("");
   };
 
   const leaveWaiting = () => {
@@ -340,6 +347,7 @@ export default function App() {
     });
     setSelectedSquare(null);
     setPossibleMoves([]);
+    setErrorMessage("");
   };
 
   const fileLabel = (colIndex: number) => {
@@ -386,7 +394,14 @@ export default function App() {
   const requestLeaveGame = () => {
     Alert.alert("Leave game?", "You will disconnect from this match.", [
       { text: "Stay", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: () => leaveWaiting() },
+      {
+        text: "Leave",
+        style: "destructive",
+        onPress: () => {
+          socketRef.current?.emit("leave-game", { gameId: serverGameState?.gameId });
+          resetToHome();
+        },
+      },
     ]);
   };
 
@@ -402,6 +417,7 @@ export default function App() {
           text: "Leave",
           style: "destructive",
           onPress: () => {
+            socketRef.current?.emit("leave-game", { gameId: serverGameState?.gameId });
             resetToHome();
             setRouteName("Onboarding");
           },
@@ -422,7 +438,14 @@ export default function App() {
     if (routeName === "Game") {
       Alert.alert("Leave game?", "You will leave the current match.", [
         { text: "Stay", style: "cancel" },
-        { text: "Leave", style: "destructive", onPress: () => resetToHome() },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: () => {
+            socketRef.current?.emit("leave-game", { gameId: serverGameState?.gameId });
+            resetToHome();
+          },
+        },
       ]);
       return;
     }
@@ -442,6 +465,7 @@ export default function App() {
         {
           text: "Leave & join",
           onPress: () => {
+            socketRef.current?.emit("leave-game", { gameId: serverGameState?.gameId });
             resetToHome();
             setTimeout(() => playOnline(), 0);
           },

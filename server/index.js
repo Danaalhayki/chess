@@ -281,6 +281,23 @@ io.on("connection", (socket) => {
     emitTurnNotification(game);
   });
 
+  socket.on("leave-game", ({ gameId }) => {
+    const game = games.get(gameId);
+    if (!game || game.status === "finished") return;
+    game.status = "finished";
+    socketToGame.delete(socket.id);
+    const opponentSocketId =
+      game.white.socketId === socket.id
+        ? game.black?.socketId
+        : game.white.socketId;
+    if (opponentSocketId) {
+      io.to(opponentSocketId).emit("opponent-left", {
+        gameId,
+        message: "Opponent left the game.",
+      });
+    }
+  });
+
   socket.on("leave-waiting", () => {
     removeFromWaitingQueue(socket.id);
     const gameId = socketToGame.get(socket.id);
@@ -321,6 +338,6 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`Chess server running on port ${PORT}`);
 });
