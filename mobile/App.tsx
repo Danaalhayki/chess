@@ -14,6 +14,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -41,6 +42,7 @@ type BottomNavProps = {
   onMainMenu: () => void;
   onPlayOnlinePublic: () => void;
   onOnlineUsers: () => void;
+  hidePlay?: boolean;
 };
 
 type ServerGameState = {
@@ -236,6 +238,30 @@ export default function App() {
       resetToHome();
     });
 
+    socket.on("draw-offered", (payload: { gameId: string }) => {
+      Alert.alert(
+        "Draw Offer",
+        "Your opponent offers a draw. Do you accept?",
+        [
+          {
+            text: "Decline",
+            style: "cancel",
+            onPress: () =>
+              socket.emit("respond-draw", { gameId: payload.gameId, accepted: false }),
+          },
+          {
+            text: "Accept",
+            onPress: () =>
+              socket.emit("respond-draw", { gameId: payload.gameId, accepted: true }),
+          },
+        ]
+      );
+    });
+
+    socket.on("draw-declined", () => {
+      Alert.alert("Draw Declined", "Your opponent declined the draw offer.");
+    });
+
     return () => {
       socket.disconnect();
     };
@@ -417,6 +443,11 @@ export default function App() {
     socketRef.current?.emit("restart-game", { gameId: serverGameState?.gameId });
   };
 
+  const emitOfferDraw = () => {
+    if (!serverGameState?.gameId) return;
+    socketRef.current?.emit("offer-draw", { gameId: serverGameState.gameId });
+  };
+
   const goToUsernamePage = () => {
     if (routeName === "Game") {
       Alert.alert("Leave game?", "You will leave the current match.", [
@@ -506,6 +537,7 @@ export default function App() {
     onMainMenu: goToMainMenu,
     onPlayOnlinePublic: goPlayOnlinePublic,
     onOnlineUsers: openOnlineUsers,
+    hidePlay: routeName === "Game",
   };
 
   return (
@@ -575,6 +607,7 @@ export default function App() {
             gameOverMessage={gameOverMessage}
             setShowGameOverModal={setShowGameOverModal}
             emitRestartGame={emitRestartGame}
+            onOfferDraw={emitOfferDraw}
             resetToHome={resetToHome}
             bottomNav={bottomNavProps}
           />
@@ -1014,16 +1047,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   gameTitle: { color: C.primary, fontSize: 18, fontWeight: "800" },
   playerCard: {
     flexDirection: "row",
     alignItems: "center",
-    marginHorizontal: 16,
-    marginTop: 10,
+    marginHorizontal: 8,
+    marginTop: 6,
     backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 10,
+    borderRadius: 14,
+    padding: 8,
     borderWidth: 1,
     borderColor: C.border,
   },
@@ -1032,30 +1066,30 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   miniAv: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: C.neutralLight,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
+    marginRight: 8,
   },
-  pName: { color: C.primary, fontWeight: "800", fontSize: 15 },
-  pMeta: { color: `${C.primary}99`, fontSize: 12, marginTop: 2 },
+  pName: { color: C.primary, fontWeight: "800", fontSize: 14 },
+  pMeta: { color: `${C.primary}99`, fontSize: 11, marginTop: 1 },
   timerPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
     backgroundColor: C.neutralLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
   },
   timerPillActive: { backgroundColor: C.accent },
-  timerText: { color: C.primary, fontWeight: "700", fontSize: 13 },
-  boardOuter: { paddingHorizontal: 12, marginTop: 8 },
+  timerText: { color: C.primary, fontWeight: "700", fontSize: 12 },
+  boardOuter: { paddingHorizontal: 4, marginTop: 6 },
   board: {
-    borderRadius: 16,
+    borderRadius: 12,
     overflow: "hidden",
     aspectRatio: 1,
     borderWidth: 2,
@@ -1081,28 +1115,28 @@ const styles = StyleSheet.create({
   pieceB: { color: C.neutralDark },
   gameActions: {
     flexDirection: "row",
-    marginHorizontal: 16,
-    marginTop: 12,
-    gap: 10,
+    marginHorizontal: 8,
+    marginTop: 8,
+    gap: 8,
     alignItems: "center",
+    justifyContent: "flex-end",
   },
   gameActionBtn: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
+    gap: 5,
     backgroundColor: "#fff",
-    paddingVertical: 12,
-    borderRadius: 14,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: C.border,
   },
-  gameActionText: { color: C.primary, fontWeight: "700" },
+  gameActionText: { color: C.primary, fontWeight: "600", fontSize: 13 },
   gameActionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
@@ -1110,11 +1144,41 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   movesLabel: {
-    marginLeft: 16,
-    marginTop: 10,
-    color: C.primary,
+    marginLeft: 10,
+    marginTop: 8,
+    color: `${C.primary}99`,
     fontWeight: "700",
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  movePairsContainer: {
+    marginHorizontal: 8,
+    marginTop: 4,
+  },
+  movePairRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 3,
+    borderBottomWidth: 1,
+    borderBottomColor: `${C.border}88`,
+  },
+  movePairNum: {
+    width: 24,
+    color: `${C.primary}66`,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  movePairWhite: {
+    flex: 1,
+    color: C.primary,
     fontSize: 13,
+    fontWeight: "700",
+  },
+  movePairBlack: {
+    flex: 1,
+    color: C.primary,
+    fontSize: 13,
+    fontWeight: "400",
   },
   moveChip: {
     backgroundColor: "#fff",
@@ -1290,6 +1354,42 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: C.danger,
   },
+  settingsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+    marginBottom: 4,
+  },
+  settingsRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  settingsRowLabel: {
+    fontSize: 16,
+    color: C.primary,
+    fontWeight: "600",
+  },
+  settingsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+  },
+  settingsBtnDanger: {
+    borderBottomWidth: 0,
+    marginTop: 4,
+  },
+  settingsBtnText: {
+    fontSize: 16,
+    color: C.primary,
+    fontWeight: "600",
+  },
 });
 
 type BoardMatrix = ReturnType<Chess["board"]>;
@@ -1317,6 +1417,7 @@ function BottomNav({
   onMainMenu,
   onPlayOnlinePublic,
   onOnlineUsers,
+  hidePlay,
 }: BottomNavProps) {
   return (
     <View style={styles.bottomNav}>
@@ -1340,14 +1441,18 @@ function BottomNav({
           Menu
         </Text>
       </Pressable>
-      <Pressable onPress={onPlayOnlinePublic} style={styles.navIconBtn}>
-        <View style={styles.navPlay}>
-          <Ionicons name="play" size={22} color="#fff" />
-        </View>
-        <Text style={[styles.navLabel, { color: activeTab === "play" ? C.accent : C.primary }]}>
-          Play
-        </Text>
-      </Pressable>
+      {!hidePlay ? (
+        <Pressable onPress={onPlayOnlinePublic} style={styles.navIconBtn}>
+          <View style={styles.navPlay}>
+            <Ionicons name="play" size={22} color="#fff" />
+          </View>
+          <Text style={[styles.navLabel, { color: activeTab === "play" ? C.accent : C.primary }]}>
+            Play
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={{ width: 52 }} />
+      )}
       <Pressable onPress={onOnlineUsers} hitSlop={10} style={styles.navIconBtn}>
         <Ionicons
           name="people-outline"
@@ -1663,6 +1768,7 @@ function GameScreen({
   gameOverMessage,
   setShowGameOverModal,
   emitRestartGame,
+  onOfferDraw,
   resetToHome,
   bottomNav,
 }: {
@@ -1682,9 +1788,13 @@ function GameScreen({
   gameOverMessage: string;
   setShowGameOverModal: (v: boolean) => void;
   emitRestartGame: () => void;
+  onOfferDraw: () => void;
   resetToHome: () => void;
   bottomNav: BottomNavProps;
 }) {
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <StatusBar style="dark" />
@@ -1693,20 +1803,24 @@ function GameScreen({
           <Ionicons name="arrow-back" size={22} color={C.primary} />
         </Pressable>
         <Text style={styles.gameTitle}>Grandmaster</Text>
-        <View style={{ width: 40 }} />
+        <Pressable style={styles.gameActionIcon} onPress={() => setShowSettingsModal(true)}>
+          <Ionicons name="settings-outline" size={18} color={C.primary} />
+        </Pressable>
       </View>
 
       <View style={styles.playerCard}>
         <View style={styles.miniAv}>
-          <Ionicons name="person" size={20} color={C.primary} />
+          <Ionicons name="person" size={18} color={C.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.pName}>{opponentName}</Text>
-          <Text style={styles.pMeta}>Opponent</Text>
+          <Text style={[styles.pMeta, !myTurn && { color: C.accent, fontWeight: "700" }]}>
+            {!myTurn ? "Opponent's turn" : "Waiting..."}
+          </Text>
         </View>
-        <View style={styles.timerPill}>
-          <Ionicons name="time-outline" size={16} color={C.primary} />
-          <Text style={styles.timerText}>—</Text>
+        <View style={[styles.timerPill, !myTurn && styles.timerPillActive]}>
+          <Ionicons name="time-outline" size={14} color={!myTurn ? "#fff" : C.primary} />
+          <Text style={[styles.timerText, !myTurn && { color: "#fff" }]}>Live</Text>
         </View>
       </View>
 
@@ -1754,7 +1868,7 @@ function GameScreen({
 
       <View style={[styles.playerCard, myTurn && styles.playerCardMe]}>
         <View style={styles.miniAv}>
-          <Ionicons name="person" size={20} color={C.accent} />
+          <Ionicons name="person" size={18} color={C.accent} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.pName}>You</Text>
@@ -1763,42 +1877,49 @@ function GameScreen({
           </Text>
         </View>
         <View style={[styles.timerPill, myTurn && styles.timerPillActive]}>
-          <Ionicons name="time-outline" size={16} color={myTurn ? "#fff" : C.primary} />
+          <Ionicons name="time-outline" size={14} color={myTurn ? "#fff" : C.primary} />
           <Text style={[styles.timerText, myTurn && { color: "#fff" }]}>Live</Text>
         </View>
       </View>
 
       <View style={styles.gameActions}>
-        <Pressable
-          style={styles.gameActionBtn}
-          onPress={() => Alert.alert("Draw", "Offer draw is not implemented on the server yet.")}
-        >
-          <Ionicons name="hand-left-outline" size={18} color={C.primary} />
+        <Pressable style={styles.gameActionBtn} onPress={onOfferDraw}>
+          <Ionicons name="hand-left-outline" size={15} color={C.primary} />
           <Text style={styles.gameActionText}>Draw</Text>
         </Pressable>
         <Pressable style={styles.gameActionBtn} onPress={emitRestartGame}>
-          <Ionicons name="refresh" size={18} color={C.primary} />
+          <Ionicons name="refresh" size={15} color={C.primary} />
           <Text style={styles.gameActionText}>Rematch</Text>
-        </Pressable>
-        <Pressable style={styles.gameActionIcon}>
-          <Ionicons name="settings-outline" size={20} color={C.primary} />
         </Pressable>
       </View>
 
-      <Text style={styles.movesLabel}>Moves</Text>
-      <FlatList
-        data={moveHistory}
-        keyExtractor={(_, idx) => `m-${idx}`}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        renderItem={({ item, index }) => (
-          <View style={styles.moveChip}>
-            <Text style={styles.moveText}>
-              {index + 1}. {item}
-            </Text>
-          </View>
-        )}
-      />
+      {moveHistory.length > 0 && (
+        <>
+          <Text style={styles.movesLabel}>MOVES</Text>
+          <ScrollView
+            horizontal={false}
+            style={styles.movePairsContainer}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
+            {Array.from({ length: Math.ceil(moveHistory.length / 2) })
+              .slice(-4)
+              .map((_, pairIdx) => {
+                const actualPair = Math.ceil(moveHistory.length / 2) - 4 + pairIdx;
+                const moveNum = actualPair + 1;
+                const white = moveHistory[actualPair * 2];
+                const black = moveHistory[actualPair * 2 + 1];
+                return (
+                  <View key={moveNum} style={styles.movePairRow}>
+                    <Text style={styles.movePairNum}>{moveNum}.</Text>
+                    <Text style={styles.movePairWhite}>{white}</Text>
+                    <Text style={styles.movePairBlack}>{black ?? ""}</Text>
+                  </View>
+                );
+              })}
+          </ScrollView>
+        </>
+      )}
 
       {!!errorMessage && <Text style={styles.errorBanner}>{errorMessage}</Text>}
 
@@ -1836,6 +1957,67 @@ function GameScreen({
                 <Text style={styles.menuText}>Menu</Text>
               </Pressable>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showSettingsModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowSettingsModal(false)}
+      >
+        <View style={styles.onlineModalRoot}>
+          <Pressable
+            style={styles.onlineModalBackdrop}
+            onPress={() => setShowSettingsModal(false)}
+          />
+          <View style={styles.onlineModalCard}>
+            <Text style={styles.onlineModalTitle}>Settings</Text>
+
+            <View style={styles.settingsRow}>
+              <View style={styles.settingsRowLeft}>
+                <Ionicons name="volume-mute-outline" size={20} color={C.primary} />
+                <Text style={styles.settingsRowLabel}>Mute Sounds</Text>
+              </View>
+              <Switch
+                value={isMuted}
+                onValueChange={setIsMuted}
+                trackColor={{ false: C.border, true: C.accent }}
+                thumbColor="#fff"
+              />
+            </View>
+
+            <Pressable
+              style={styles.settingsBtn}
+              onPress={() => { setShowSettingsModal(false); emitRestartGame(); }}
+            >
+              <Ionicons name="refresh" size={20} color={C.primary} />
+              <Text style={styles.settingsBtnText}>Restart Game</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.settingsBtn}
+              onPress={() => { setShowSettingsModal(false); resetToHome(); }}
+            >
+              <Ionicons name="home-outline" size={20} color={C.primary} />
+              <Text style={styles.settingsBtnText}>Main Menu</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.settingsBtn, styles.settingsBtnDanger]}
+              onPress={() => { setShowSettingsModal(false); onBackRequest(); }}
+            >
+              <Ionicons name="exit-outline" size={20} color={C.danger} />
+              <Text style={[styles.settingsBtnText, { color: C.danger }]}>Leave Match</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.onlineCloseBtn}
+              onPress={() => setShowSettingsModal(false)}
+            >
+              <Text style={styles.onlineCloseText}>Close</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>

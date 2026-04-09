@@ -298,6 +298,35 @@ io.on("connection", (socket) => {
     }
   });
 
+  socket.on("offer-draw", ({ gameId }) => {
+    const game = games.get(gameId);
+    if (!game || game.status !== "active" || !game.black) return;
+    const opponentSocketId =
+      game.white.socketId === socket.id ? game.black.socketId : game.white.socketId;
+    io.to(opponentSocketId).emit("draw-offered", { gameId });
+  });
+
+  socket.on("respond-draw", ({ gameId, accepted }) => {
+    const game = games.get(gameId);
+    if (!game || game.status !== "active" || !game.black) return;
+    if (accepted) {
+      game.status = "finished";
+      game.winner = "draw";
+      game.reason = "agreement";
+      emitGameState(game);
+      io.to(game.id).emit("game-over", {
+        gameId: game.id,
+        winner: "draw",
+        reason: "agreement",
+        message: "Game over: draw by agreement.",
+      });
+    } else {
+      const requesterSocketId =
+        game.white.socketId === socket.id ? game.black.socketId : game.white.socketId;
+      io.to(requesterSocketId).emit("draw-declined", { gameId });
+    }
+  });
+
   socket.on("leave-waiting", () => {
     removeFromWaitingQueue(socket.id);
     const gameId = socketToGame.get(socket.id);
