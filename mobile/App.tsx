@@ -68,7 +68,7 @@ const constantsAny = Constants as any;
 
 const isDevice = Constants.isDevice;
 
-const SERVER_URL = "http://192.168.100.228:4000";
+const SERVER_URL = "http://192.168.100.233:4000";
 
 function pieceUnicode(piece: string | null): string {
   if (!piece) return "";
@@ -94,6 +94,12 @@ function pieceKey(piece: { color: "w" | "b"; type: string } | null): string | nu
   return piece.color === "w" ? piece.type.toUpperCase() : piece.type;
 }
 
+const NOTIFICATIONS: { id: string; text: string }[] = [
+  { id: "1", text: "Welcome to Grandmaster Chess!" },
+  { id: "2", text: "Challenge a friend with a private game." },
+  { id: "3", text: "Complete the Daily Challenge to build your streak." },
+];
+
 export default function App() {
   const [name, setName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -111,6 +117,7 @@ export default function App() {
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
   const [showGameOverModal, setShowGameOverModal] = useState(false);
   const [showOnlineUsersModal, setShowOnlineUsersModal] = useState(false);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   const [onlineUsersList, setOnlineUsersList] = useState<{ name: string; id: string }[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const nameRef = useRef(name);
@@ -143,9 +150,9 @@ export default function App() {
   }, [routeName, pulseAnim]);
 
   useEffect(() => {
-    const socket = io(SERVER_URL, {
-      transports: ["websocket"],
-    });
+   const socket = io(SERVER_URL, {
+  transports: ["polling", "websocket"],
+});
     socketRef.current = socket;
 
     socket.on("connect", () => {
@@ -523,6 +530,7 @@ export default function App() {
             playPrivate={playPrivate}
             joinFriend={joinFriend}
             errorMessage={errorMessage}
+            onNotifications={() => setShowNotificationsModal(true)}
             bottomNav={bottomNavProps}
           />
         )}
@@ -566,6 +574,40 @@ export default function App() {
             bottomNav={bottomNavProps}
           />
         )}
+        <Modal
+          visible={showNotificationsModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowNotificationsModal(false)}
+        >
+          <View style={styles.onlineModalRoot}>
+            <Pressable
+              style={styles.onlineModalBackdrop}
+              onPress={() => setShowNotificationsModal(false)}
+            />
+            <View style={styles.onlineModalCard}>
+              <Text style={styles.onlineModalTitle}>Notifications</Text>
+              <Text style={styles.onlineModalSub}>Your latest updates</Text>
+              <FlatList
+                data={NOTIFICATIONS}
+                keyExtractor={(item) => item.id}
+                style={styles.onlineList}
+                renderItem={({ item }) => (
+                  <View style={styles.onlineRow}>
+                    <Ionicons name="notifications-outline" size={20} color={C.primary} />
+                    <Text style={styles.onlineName}>{item.text}</Text>
+                  </View>
+                )}
+              />
+              <Pressable
+                style={styles.onlineCloseBtn}
+                onPress={() => setShowNotificationsModal(false)}
+              >
+                <Text style={styles.onlineCloseText}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
         <Modal
           visible={showOnlineUsersModal}
           transparent
@@ -672,12 +714,17 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#fff",
+    backgroundColor: C.secondary,
     borderWidth: 2,
     borderColor: C.secondary,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
+  },
+  avatarInitial: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: C.primary,
   },
   welcomeSmall: { color: `${C.primary}99`, fontSize: 13 },
   welcomeName: { color: C.primary, fontSize: 20, fontWeight: "800" },
@@ -734,9 +781,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   playOnlineCard: {
-    backgroundColor: C.secondary,
+    backgroundColor: C.accent,
     borderRadius: 20,
-    padding: 16,
+    padding: 18,
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 12,
@@ -1138,9 +1185,15 @@ const styles = StyleSheet.create({
   },
   menuText: { color: C.primary, fontWeight: "700" },
   navIconBtn: {
-    padding: 8,
-    justifyContent: "center",
     alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    gap: 3,
+  },
+  navLabel: {
+    fontSize: 10,
+    fontWeight: "600",
   },
   onlineModalRoot: {
     flex: 1,
@@ -1203,7 +1256,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 8,
     paddingHorizontal: 8,
     backgroundColor: "#fff",
     borderTopLeftRadius: 24,
@@ -1219,7 +1272,6 @@ const styles = StyleSheet.create({
     backgroundColor: C.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -20,
   },
   chatDot: {
     position: "absolute",
@@ -1266,6 +1318,9 @@ function BottomNav({
           size={22}
           color={activeTab === "grid" ? C.accent : C.primary}
         />
+        <Text style={[styles.navLabel, { color: activeTab === "grid" ? C.accent : C.primary }]}>
+          Home
+        </Text>
       </Pressable>
       <Pressable onPress={onMainMenu} hitSlop={10} style={styles.navIconBtn}>
         <Ionicons
@@ -1273,9 +1328,17 @@ function BottomNav({
           size={22}
           color={activeTab === "home" ? C.accent : C.primary}
         />
+        <Text style={[styles.navLabel, { color: activeTab === "home" ? C.accent : C.primary }]}>
+          Menu
+        </Text>
       </Pressable>
-      <Pressable onPress={onPlayOnlinePublic} style={styles.navPlay}>
-        <Ionicons name="play" size={22} color="#fff" />
+      <Pressable onPress={onPlayOnlinePublic} style={styles.navIconBtn}>
+        <View style={styles.navPlay}>
+          <Ionicons name="play" size={22} color="#fff" />
+        </View>
+        <Text style={[styles.navLabel, { color: activeTab === "play" ? C.accent : C.primary }]}>
+          Play
+        </Text>
       </Pressable>
       <Pressable onPress={onOnlineUsers} hitSlop={10} style={styles.navIconBtn}>
         <Ionicons
@@ -1283,6 +1346,9 @@ function BottomNav({
           size={22}
           color={activeTab === "people" ? C.accent : C.primary}
         />
+        <Text style={[styles.navLabel, { color: activeTab === "people" ? C.accent : C.primary }]}>
+          Profile
+        </Text>
       </Pressable>
     </View>
   );
@@ -1343,11 +1409,11 @@ function HomeScreen({
   inviteCode,
   onInviteCodeChange,
   isConnected,
-  serverUrl,
   playOnline,
   playPrivate,
   joinFriend,
   errorMessage,
+  onNotifications,
   bottomNav,
 }: {
   name: string;
@@ -1359,6 +1425,7 @@ function HomeScreen({
   playPrivate: () => void;
   joinFriend: () => void;
   errorMessage: string;
+  onNotifications: () => void;
   bottomNav: BottomNavProps;
 }) {
   return (
@@ -1372,48 +1439,35 @@ function HomeScreen({
       >
         <View style={styles.homeHeader}>
           <View style={styles.avatar}>
-            <Ionicons name="person" size={22} color={C.primary} />
+            <Text style={styles.avatarInitial}>{(name || "P")[0].toUpperCase()}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.welcomeSmall}>Welcome back,</Text>
-            <Text style={styles.welcomeName}>{name || "Player"}</Text>
+            <Text style={styles.welcomeName}>Welcome back, {name || "Player"}</Text>
           </View>
-          <Pressable style={styles.iconCircle}>
+          <Pressable style={styles.iconCircle} onPress={onNotifications}>
             <Ionicons name="notifications-outline" size={22} color={C.primary} />
             <View style={styles.notifDot} />
           </Pressable>
         </View>
 
-        <Text style={styles.connHint}>
-          {isConnected ? "Online" : "Offline"} · {serverUrl}
+        <Text style={[styles.connHint, { color: isConnected ? C.success : C.danger }]}>
+          {isConnected ? "● Online" : "● Offline"}
         </Text>
-
-        <View style={styles.dailyCard}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.dailyTag}>DAILY CHALLENGE</Text>
-            <Text style={styles.dailyTitle}>Mate in 3</Text>
-            <View style={styles.streakRow}>
-              <Ionicons name="flame" size={16} color={C.accent} />
-              <Text style={styles.streakText}>Every Move Matters</Text>
-            </View>
-          </View>
-          <View style={styles.puzzleIcon}>
-            <Ionicons name="extension-puzzle" size={28} color={C.primary} />
-          </View>
-        </View>
 
         <Text style={styles.sectionLabel}>PLAY MODES</Text>
 
         <Pressable style={styles.playOnlineCard} onPress={playOnline}>
-          <View style={styles.playIconWrap}>
-            <Ionicons name="globe-outline" size={24} color={C.primary} />
+          <View style={[styles.playIconWrap, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+            <Ionicons name="globe-outline" size={24} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.playTitle}>Play Online</Text>
-            <Text style={styles.playSub}>Match with players globally</Text>
+            <Text style={[styles.playTitle, { color: "#fff" }]}>Play Online</Text>
+            <Text style={[styles.playSub, { color: "rgba(255,255,255,0.85)" }]}>
+              Match with players globally
+            </Text>
           </View>
-          <View style={styles.chevronCircle}>
-            <Ionicons name="chevron-forward" size={18} color={C.primary} />
+          <View style={[styles.chevronCircle, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+            <Ionicons name="chevron-forward" size={18} color="#fff" />
           </View>
         </Pressable>
 
@@ -1445,7 +1499,7 @@ function HomeScreen({
               value={inviteCode}
               onChangeText={onInviteCodeChange}
               style={styles.joinInput}
-              placeholder="ENTER GAME CODE"
+              placeholder="Enter code (e.g. ABC123)"
               placeholderTextColor={`${C.primary}66`}
               autoCapitalize="characters"
             />

@@ -339,5 +339,5 @@ app.get("/health", (_req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Chess server running on port ${PORT}`);
+  console.log("Server listening on IPv4");
 });
