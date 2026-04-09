@@ -118,6 +118,7 @@ export default function App() {
   const [showGameOverModal, setShowGameOverModal] = useState(false);
   const [showOnlineUsersModal, setShowOnlineUsersModal] = useState(false);
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const [hasUnreadNotifications, setHasUnreadNotifications] = useState(NOTIFICATIONS.length > 0);
   const [onlineUsersList, setOnlineUsersList] = useState<{ name: string; id: string }[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const nameRef = useRef(name);
@@ -530,7 +531,11 @@ export default function App() {
             playPrivate={playPrivate}
             joinFriend={joinFriend}
             errorMessage={errorMessage}
-            onNotifications={() => setShowNotificationsModal(true)}
+            onNotifications={() => {
+              setShowNotificationsModal(true);
+              setHasUnreadNotifications(false);
+            }}
+            hasUnreadNotifications={hasUnreadNotifications}
             bottomNav={bottomNavProps}
           />
         )}
@@ -708,23 +713,26 @@ const onboardingStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  scrollPad: { padding: 20, paddingBottom: 100 },
+  scrollPad: { padding: 20, paddingBottom: 60 },
   homeHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
   avatar: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: C.secondary,
-    borderWidth: 2,
-    borderColor: C.secondary,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
+    overflow: "hidden",
+    shadowColor: C.primary,
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   avatarInitial: {
     fontSize: 18,
     fontWeight: "800",
-    color: C.primary,
+    color: "#fff",
   },
   welcomeSmall: { color: `${C.primary}99`, fontSize: 13 },
   welcomeName: { color: C.primary, fontSize: 20, fontWeight: "800" },
@@ -789,13 +797,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   playPrivateCard: {
-    backgroundColor: "#fff",
+    backgroundColor: "#F0F2F8",
     borderRadius: 20,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 18,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: C.border,
   },
   playIconWrap: {
@@ -1269,7 +1277,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: C.primary,
+    backgroundColor: C.accent,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1414,6 +1422,7 @@ function HomeScreen({
   joinFriend,
   errorMessage,
   onNotifications,
+  hasUnreadNotifications,
   bottomNav,
 }: {
   name: string;
@@ -1426,6 +1435,7 @@ function HomeScreen({
   joinFriend: () => void;
   errorMessage: string;
   onNotifications: () => void;
+  hasUnreadNotifications: boolean;
   bottomNav: BottomNavProps;
 }) {
   return (
@@ -1438,15 +1448,20 @@ function HomeScreen({
         contentContainerStyle={styles.scrollPad}
       >
         <View style={styles.homeHeader}>
-          <View style={styles.avatar}>
+          <LinearGradient
+            colors={[C.secondary, C.primary]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.avatar}
+          >
             <Text style={styles.avatarInitial}>{(name || "P")[0].toUpperCase()}</Text>
-          </View>
+          </LinearGradient>
           <View style={{ flex: 1 }}>
             <Text style={styles.welcomeName}>Welcome back, {name || "Player"}</Text>
           </View>
           <Pressable style={styles.iconCircle} onPress={onNotifications}>
             <Ionicons name="notifications-outline" size={22} color={C.primary} />
-            <View style={styles.notifDot} />
+            {NOTIFICATIONS.length > 0 && hasUnreadNotifications && <View style={styles.notifDot} />}
           </Pressable>
         </View>
 
