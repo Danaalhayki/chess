@@ -124,11 +124,13 @@ export default function App() {
   const [onlineUsersList, setOnlineUsersList] = useState<{ name: string; id: string }[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const nameRef = useRef(name);
+  const serverGameStateRef = useRef(serverGameState);
+  const routeNameRef = useRef(routeName);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  useEffect(() => {
-    nameRef.current = name;
-  }, [name]);
+  useEffect(() => { nameRef.current = name; }, [name]);
+  useEffect(() => { serverGameStateRef.current = serverGameState; }, [serverGameState]);
+  useEffect(() => { routeNameRef.current = routeName; }, [routeName]);
 
   const board = useMemo(() => new Chess(fen), [fen]);
 
@@ -153,9 +155,14 @@ export default function App() {
   }, [routeName, pulseAnim]);
 
   useEffect(() => {
-   const socket = io(SERVER_URL, {
-  transports: ["polling", "websocket"],
-});
+    const socket = io(SERVER_URL, {
+      transports: ["polling", "websocket"],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      timeout: 20000,
+    });
     socketRef.current = socket;
 
     socket.on("connect", () => {
@@ -164,6 +171,31 @@ export default function App() {
       socket.emit("register-presence", {
         name: nameRef.current.trim() || "Player",
       });
+    });
+
+    socket.on("reconnect", () => {
+      setIsConnected(true);
+      setErrorMessage("");
+      socket.emit("register-presence", { name: nameRef.current.trim() || "Player" });
+      const gs = serverGameStateRef.current;
+      const rn = routeNameRef.current;
+      if (gs && rn === "Game") {
+        socket.emit("rejoin-game", {
+          gameId: gs.gameId,
+          name: nameRef.current.trim() || "Player",
+          color: gs.myColor,
+        });
+      }
+    });
+
+    socket.on("reconnect_attempt", (attempt: number) => {
+      setIsConnected(false);
+      setErrorMessage(`Reconnecting... (attempt ${attempt}/10)`);
+    });
+
+    socket.on("reconnect_failed", () => {
+      setIsConnected(false);
+      setErrorMessage("Could not reconnect. Check your Wi-Fi and restart.");
     });
 
     socket.on("online-users", (payload: { users: { name: string; id: string }[] }) => {
@@ -199,13 +231,16 @@ export default function App() {
       }
     });
 
-    socket.on("move-played", (payload: { fen: string; move: Move }) => {
+    socket.on("move-played", (payload: { fen: string; move: Move; inCheck?: boolean }) => {
       setFen(payload.fen);
       setLastMove(payload.move);
       setMoveHistory((prev) => [...prev, payload.move.san]);
       setSelectedSquare(null);
       setPossibleMoves([]);
       setErrorMessage("");
+      if (payload.inCheck) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      }
     });
 
     socket.on("your-turn", () => {
@@ -400,12 +435,29 @@ export default function App() {
     return matrix;
   }, [board, serverGameState?.myColor]);
 
+  const checkSquare = useMemo((): string | null => {
+    if (!board.isCheck()) return null;
+    const inCheckColor = board.turn();
+    const matrix = board.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = matrix[r][c];
+        if (p && p.type === "k" && p.color === inCheckColor) {
+          return `${files[c]}${8 - r}`;
+        }
+      }
+    }
+    return null;
+  }, [board]);
+
   const opponentName =
     serverGameState?.myColor === "w"
       ? serverGameState?.black ?? "Opponent"
       : serverGameState?.white ?? "Opponent";
   const myTurn =
     serverGameState?.status === "active" && serverGameState?.turn === serverGameState?.myColor;
+  const myKingInCheck = myTurn && board.isCheck();
+  const opponentKingInCheck = !myTurn && board.isCheck();
 
   const copyCode = async () => {
     if (!waitingCode) return;
@@ -444,8 +496,17 @@ export default function App() {
   };
 
   const emitOfferDraw = () => {
-    if (!serverGameState?.gameId) return;
-    socketRef.current?.emit("offer-draw", { gameId: serverGameState.gameId });
+    const gs = serverGameStateRef.current;
+    console.log("Draw offered for game:", gs?.gameId);
+    if (!gs?.gameId) {
+      Alert.alert("Error", "No active game found. Cannot offer draw.");
+      return;
+    }
+    if (!socketRef.current?.connected) {
+      Alert.alert("Disconnected", "You are not connected to the server.");
+      return;
+    }
+    socketRef.current.emit("offer-draw", { gameId: gs.gameId });
   };
 
   const goToUsernamePage = () => {
@@ -549,7 +610,6 @@ export default function App() {
             onNameChange={setName}
             errorMessage={errorMessage}
             onSubmit={onboardingSubmit}
-            bottomNav={bottomNavProps}
           />
         )}
         {routeName === "Home" && (
@@ -603,6 +663,9 @@ export default function App() {
             onPressSquare={onPressSquare}
             errorMessage={errorMessage}
             moveHistory={moveHistory}
+            checkSquare={checkSquare}
+            myKingInCheck={myKingInCheck}
+            opponentKingInCheck={opponentKingInCheck}
             showGameOverModal={showGameOverModal}
             gameOverMessage={gameOverMessage}
             setShowGameOverModal={setShowGameOverModal}
@@ -708,7 +771,7 @@ const onboardingStyles = StyleSheet.create({
     marginBottom: 20,
   },
   headline: { fontSize: 28, fontWeight: "800", textAlign: "center", lineHeight: 34 },
-  sub: { marginTop: 12, color: C.primary, textAlign: "center", fontSize: 15, lineHeight: 22 },
+  sub: { marginTop: 12, marginBottom: 32, color: C.primary, textAlign: "center", fontSize: 16, lineHeight: 24 },
   sheet: {
     flex: 1,
     backgroundColor: "#fff",
@@ -716,7 +779,7 @@ const onboardingStyles = StyleSheet.create({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingHorizontal: 24,
-    paddingTop: 36,
+    paddingTop: 48,
     paddingBottom: 32,
     shadowColor: "#000",
     shadowOpacity: 0.08,
@@ -1065,6 +1128,11 @@ const styles = StyleSheet.create({
     borderColor: C.accent,
     borderWidth: 2,
   },
+  playerCardCheck: {
+    borderColor: C.danger,
+    borderWidth: 2,
+    backgroundColor: "rgba(229,57,53,0.07)",
+  },
   miniAv: {
     width: 36,
     height: 36,
@@ -1101,6 +1169,7 @@ const styles = StyleSheet.create({
   sqDark: { backgroundColor: "#B58863" },
   sqSelected: { backgroundColor: "rgba(20, 85, 30, 0.5)" },
   sqLast: { backgroundColor: "rgba(246, 246, 105, 0.45)" },
+  sqCheck: { backgroundColor: "rgba(220, 40, 40, 0.78)" },
   moveDot: {
     position: "absolute",
     width: 10,
@@ -1481,27 +1550,34 @@ function OnboardingScreen({
   onNameChange,
   errorMessage,
   onSubmit,
-  bottomNav,
 }: {
   name: string;
   onNameChange: (text: string) => void;
   errorMessage: string;
   onSubmit: () => void;
-  bottomNav: BottomNavProps;
 }) {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const onPressIn = () => {
+    Animated.spring(scaleAnim, { toValue: 0.96, useNativeDriver: true }).start();
+  };
+  const onPressOut = () => {
+    Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
+  };
+
   return (
     <View style={onboardingStyles.root}>
       <StatusBar style="dark" />
       <LinearGradient colors={[C.secondary, C.bg]} style={onboardingStyles.gradient}>
         <View style={onboardingStyles.heroIcon}>
-          <Ionicons name="image-outline" size={48} color={C.primary} />
+          <Text style={{ fontSize: 72, color: C.primary }}>♟</Text>
         </View>
         <Text style={onboardingStyles.headline}>
           <Text style={{ color: C.primary }}>Master Your{"\n"}</Text>
           <Text style={{ color: C.accent }}>Chess Game</Text>
         </Text>
         <Text style={onboardingStyles.sub}>
-          Welcome to Grandmaster, your new go-to app for learning and playing chess.
+          Play and improve your chess skills online.
         </Text>
       </LinearGradient>
       <View style={onboardingStyles.sheet}>
@@ -1517,11 +1593,17 @@ function OnboardingScreen({
           placeholderTextColor={`${C.primary}88`}
         />
         {!!errorMessage && <Text style={styles.errorSmall}>{errorMessage}</Text>}
-        <Pressable style={onboardingStyles.cta} onPress={onSubmit}>
-          <Text style={onboardingStyles.ctaText}>Start</Text>
-        </Pressable>
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+          <Pressable
+            style={onboardingStyles.cta}
+            onPress={onSubmit}
+            onPressIn={onPressIn}
+            onPressOut={onPressOut}
+          >
+            <Text style={onboardingStyles.ctaText}>Start</Text>
+          </Pressable>
+        </Animated.View>
       </View>
-      <BottomNav {...bottomNav} />
     </View>
   );
 }
@@ -1773,6 +1855,9 @@ function GameScreen({
   onPressSquare,
   errorMessage,
   moveHistory,
+  checkSquare,
+  myKingInCheck,
+  opponentKingInCheck,
   showGameOverModal,
   gameOverMessage,
   setShowGameOverModal,
@@ -1793,6 +1878,9 @@ function GameScreen({
   onPressSquare: (square: string) => void;
   errorMessage: string;
   moveHistory: string[];
+  checkSquare: string | null;
+  myKingInCheck: boolean;
+  opponentKingInCheck: boolean;
   showGameOverModal: boolean;
   gameOverMessage: string;
   setShowGameOverModal: (v: boolean) => void;
@@ -1823,8 +1911,15 @@ function GameScreen({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.pName}>{opponentName}</Text>
-          <Text style={[styles.pMeta, !myTurn && { color: C.accent, fontWeight: "700" }]}>
-            {!myTurn ? "Opponent's turn" : "Waiting..."}
+          <Text
+            style={[
+              styles.pMeta,
+              opponentKingInCheck
+                ? { color: C.danger, fontWeight: "700" }
+                : !myTurn && { color: C.accent, fontWeight: "700" },
+            ]}
+          >
+            {opponentKingInCheck ? "⚠ In Check!" : !myTurn ? "Opponent's turn" : "Waiting..."}
           </Text>
         </View>
         <View style={[styles.timerPill, !myTurn && styles.timerPillActive]}>
@@ -1852,8 +1947,9 @@ function GameScreen({
                     style={[
                       styles.square,
                       isDark ? styles.sqDark : styles.sqLight,
+                      checkSquare === square && styles.sqCheck,
                       isSelected && styles.sqSelected,
-                      (movedFrom || movedTo) && styles.sqLast,
+                      (movedFrom || movedTo) && !isSelected && styles.sqLast,
                     ]}
                   >
                     {isTarget && !isSelected && <View style={styles.moveDot} />}
@@ -1875,14 +1971,21 @@ function GameScreen({
         </View>
       </View>
 
-      <View style={[styles.playerCard, myTurn && styles.playerCardMe]}>
+      <View style={[styles.playerCard, myTurn && styles.playerCardMe, myKingInCheck && styles.playerCardCheck]}>
         <View style={styles.miniAv}>
-          <Ionicons name="person" size={18} color={C.accent} />
+          <Ionicons name="person" size={18} color={myKingInCheck ? C.danger : C.accent} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.pName}>You</Text>
-          <Text style={[styles.pMeta, myTurn && { color: C.accent, fontWeight: "700" }]}>
-            {myTurn ? "Your turn" : "Waiting..."}
+          <Text
+            style={[
+              styles.pMeta,
+              myKingInCheck
+                ? { color: C.danger, fontWeight: "700" }
+                : myTurn && { color: C.accent, fontWeight: "700" },
+            ]}
+          >
+            {myKingInCheck ? "⚠ In Check!" : myTurn ? "Your turn" : "Waiting..."}
           </Text>
         </View>
         <View style={[styles.timerPill, myTurn && styles.timerPillActive]}>

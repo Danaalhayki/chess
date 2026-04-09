@@ -260,6 +260,7 @@ io.on("connection", (socket) => {
       fen: game.chess.fen(),
       pgn: game.chess.pgn(),
       turn: game.chess.turn(),
+      inCheck: game.chess.isCheck(),
     });
 
     resolveTerminalState(game);
@@ -299,10 +300,23 @@ io.on("connection", (socket) => {
   });
 
   socket.on("offer-draw", ({ gameId }) => {
+    console.log(`[offer-draw] from socket=${socket.id} gameId=${gameId}`);
     const game = games.get(gameId);
-    if (!game || game.status !== "active" || !game.black) return;
+    if (!game) {
+      console.log(`[offer-draw] game not found: ${gameId}`);
+      return;
+    }
+    if (game.status !== "active") {
+      console.log(`[offer-draw] game not active, status=${game.status}`);
+      return;
+    }
+    if (!game.black) {
+      console.log(`[offer-draw] game has no black player yet`);
+      return;
+    }
     const opponentSocketId =
       game.white.socketId === socket.id ? game.black.socketId : game.white.socketId;
+    console.log(`[offer-draw] forwarding draw-offered to socket=${opponentSocketId}`);
     io.to(opponentSocketId).emit("draw-offered", { gameId });
   });
 
@@ -325,6 +339,31 @@ io.on("connection", (socket) => {
         game.white.socketId === socket.id ? game.black.socketId : game.white.socketId;
       io.to(requesterSocketId).emit("draw-declined", { gameId });
     }
+  });
+
+  socket.on("rejoin-game", ({ gameId, name, color }) => {
+    const game = games.get(gameId);
+    if (!game || game.status === "finished") {
+      socket.emit("error-message", { message: "Game not found or already finished." });
+      return;
+    }
+    const playerName = (name || "Player").trim();
+    const isWhite = color === "w" && game.white.name === playerName;
+    const isBlack = color === "b" && game.black?.name === playerName;
+    if (!isWhite && !isBlack) {
+      socket.emit("error-message", { message: "Could not rejoin: player not recognized." });
+      return;
+    }
+    if (isWhite) {
+      socketToGame.delete(game.white.socketId);
+      game.white.socketId = socket.id;
+    } else {
+      socketToGame.delete(game.black.socketId);
+      game.black.socketId = socket.id;
+    }
+    socketToGame.set(socket.id, gameId);
+    socket.join(gameId);
+    socket.emit("game-state", gamePayload(game, socket.id));
   });
 
   socket.on("leave-waiting", () => {
